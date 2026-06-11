@@ -383,6 +383,92 @@ function backFromPresets() {
   startListPolling();
 }
 
+// ---- tasks board ------------------------------------------------------------
+async function openTasks() {
+  stopPolling();
+  show('tasks-screen');
+  $('taskDiff').classList.add('hidden');
+  await renderTasks();
+}
+
+async function renderTasks() {
+  let data;
+  try { data = await api('/api/tasks'); } catch (_) { return; }
+  const ul = $('taskList');
+  ul.innerHTML = '';
+  const order = { running: 0, review: 1, queued: 2, interrupted: 3, failed: 4, done: 5, discarded: 6 };
+  const sorted = data.tasks.sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || b.createdAt - a.createdAt);
+  if (!sorted.length) ul.innerHTML = '<li class="muted" style="cursor:default">No tasks yet.</li>';
+  for (const t of sorted) {
+    const li = document.createElement('li');
+    li.style.cursor = 'default';
+    li.innerHTML =
+      `<div class="top"><span class="lbl"></span><span class="badge ${t.status}">${t.status}</span></div>` +
+      `<div class="sub"></div><div class="row taskActions" style="margin-top:8px"></div>`;
+    li.querySelector('.lbl').textContent = t.label;
+    li.querySelector('.sub').textContent =
+      `${t.type}${t.branch ? ' · ' + t.branch : ''}${t.error ? ' · ' + t.error : ''}`;
+    const actions = li.querySelector('.taskActions');
+    if (t.jobId) actions.appendChild(btn('Logs', 'ghost', () => openJob(t.jobId)));
+    if (t.status === 'review') {
+      actions.appendChild(btn('Diff', 'ghost', () => viewDiff(t.id)));
+      actions.appendChild(btn('Merge', 'primary', () => taskAction(t.id, 'merge', 'Merge this branch into the repo?')));
+      actions.appendChild(btn('Discard', 'danger', () => taskAction(t.id, 'discard', 'Discard this task and its worktree?')));
+    }
+    ul.appendChild(li);
+  }
+}
+
+function btn(text, cls, onclick) {
+  const b = document.createElement('button');
+  b.className = cls;
+  b.textContent = text;
+  b.onclick = onclick;
+  return b;
+}
+
+async function queueTask() {
+  const label = $('tLabel').value.trim();
+  const body = $('tBody').value.trim();
+  const type = $('tType').value;
+  const useWorktree = $('tWorktree').checked;
+  $('taskErr').textContent = '';
+  if (!body) { $('taskErr').textContent = (type === 'agent' ? 'Prompt' : 'Command') + ' required'; return; }
+  const payload = { type, label: label || undefined, useWorktree };
+  if (type === 'agent') payload.prompt = body; else payload.command = body;
+  try {
+    await api('/api/tasks', { method: 'POST', body: JSON.stringify(payload) });
+    $('tLabel').value = ''; $('tBody').value = '';
+    await renderTasks();
+  } catch (e) { $('taskErr').textContent = e.message; }
+}
+
+async function viewDiff(id) {
+  const pre = $('taskDiff');
+  try {
+    const d = await api('/api/tasks/' + id + '/diff');
+    const head = d.untracked.length ? '# untracked: ' + d.untracked.join(', ') + '\n\n' : '';
+    pre.textContent = head + (d.diff || '(no tracked changes)');
+    pre.classList.remove('hidden');
+    pre.scrollIntoView({ behavior: 'smooth' });
+  } catch (e) { alert(e.message); }
+}
+
+async function taskAction(id, action, confirmMsg) {
+  if (confirmMsg && !confirm(confirmMsg)) return;
+  try {
+    await api('/api/tasks/' + id + '/' + action, { method: 'POST' });
+    $('taskDiff').classList.add('hidden');
+    await renderTasks();
+  } catch (e) { alert(e.message); }
+}
+
+function backFromTasks() {
+  show('list');
+  refresh();
+  startListPolling();
+}
+
 // ---- wiring -----------------------------------------------------------------
 $('connectBtn').onclick = connect;
 $('runBtn').onclick = runJob;
@@ -398,6 +484,10 @@ $('agentBtn').onclick = runAgent;
 $('resumeBtn').onclick = resumeAgent;
 $('approveBtn').onclick = () => decide(true);
 $('denyBtn').onclick = () => decide(false);
+$('tasksBtn').onclick = openTasks;
+$('tasksBackBtn').onclick = backFromTasks;
+$('tasksRefreshBtn').onclick = renderTasks;
+$('queueBtn').onclick = queueTask;
 
 $('presets').onchange = (e) => {
   if (!e.target.value) return;

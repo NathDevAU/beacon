@@ -98,6 +98,13 @@ button:active { transform: translateY(1px); }
 .badge.exited  { color: var(--muted); }
 .badge.failed, .badge.error { color: var(--red); border-color: var(--red); }
 .badge.killed  { color: var(--yellow); border-color: var(--yellow); }
+.badge.running, .badge.review { color: var(--accent); border-color: var(--accent); }
+.badge.queued, .badge.interrupted { color: var(--yellow); border-color: var(--yellow); }
+.badge.done { color: var(--green); border-color: var(--green); }
+.badge.discarded { color: var(--muted); }
+
+.taskActions { gap: 6px; flex-wrap: wrap; }
+.taskActions button { padding: 6px 12px; font-size: 13px; }
 
 .listhead {
   display: flex; justify-content: space-between; align-items: center;

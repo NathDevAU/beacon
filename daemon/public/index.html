@@ -31,6 +31,7 @@
   <section id="list" class="screen hidden">
     <header class="bar">
       <div><strong>Beacon</strong> <span id="hostBadge" class="badge"></span></div>
+      <button id="tasksBtn" class="ghost" title="Tasks">📋</button>
       <button id="settingsBtn" class="ghost" title="Disconnect">⚙</button>
     </header>
 
@@ -100,6 +101,33 @@
       <p id="presetErr" class="err"></p>
     </div>
     <ul id="presetList" class="jobs"></ul>
+  </section>
+
+  <!-- Tasks board screen -->
+  <section id="tasks-screen" class="screen hidden">
+    <header class="bar">
+      <button id="tasksBackBtn" class="ghost">←</button>
+      <div class="grow"><strong>Tasks</strong></div>
+      <button id="tasksRefreshBtn" class="ghost">↻</button>
+    </header>
+    <div class="card">
+      <label>Label <span class="muted">(optional)</span>
+        <input id="tLabel" type="text" autocomplete="off" placeholder="e.g. add dark mode" />
+      </label>
+      <label>Prompt (agent) / command (process)
+        <input id="tBody" type="text" autocomplete="off" placeholder="e.g. implement X and run the tests" />
+      </label>
+      <div class="row">
+        <select id="tType"><option value="agent">agent</option><option value="process">process</option></select>
+        <label class="chk" style="display:flex;align-items:center;gap:6px;margin:0;white-space:nowrap">
+          <input id="tWorktree" type="checkbox" checked style="width:auto;margin:0" /> worktree
+        </label>
+        <button id="queueBtn" class="primary">Queue</button>
+      </div>
+      <p id="taskErr" class="err"></p>
+    </div>
+    <ul id="taskList" class="jobs"></ul>
+    <pre id="taskDiff" class="output hidden"></pre>
   </section>
 
   <script src="/app.js"></script>

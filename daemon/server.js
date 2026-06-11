@@ -9,6 +9,7 @@ const { checkAuth } = require('./lib/auth');
 const jobs = require('./lib/jobs');
 const notify = require('./lib/notify');
 const presets = require('./lib/presets');
+const queue = require('./lib/queue');
 
 const VERSION = require('../package.json').version;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -20,7 +21,13 @@ const restored = jobs.restore();
 
 // Push: notify the phone on terminal job status / agent awaiting input.
 notify.configure(config.notify);
-jobs.onStatusChange((job) => notify.jobStatusChanged(job));
+
+// Task queue: worktree-per-task + concurrency cap. Observes job status alongside push.
+queue.configure({ dataDir: config.dataDir, capacity: config.capacity, jobs });
+jobs.onStatusChange((job) => {
+  notify.jobStatusChanged(job);
+  queue.onJobStatus(job);
+});
 
 // Presets: server-side store, seeded once from config.presets.
 presets.configure({ dataDir: config.dataDir, seed: config.presets });
@@ -173,6 +180,71 @@ async function handleApi(req, res, url) {
       return sendJson(res, ok ? 200 : 404, { ok });
     }
     return sendJson(res, 405, { error: 'method not allowed' });
+  }
+
+  if (sub === 'tasks') {
+    const tid = parts[2];
+    const taction = parts[3];
+    if (!tid) {
+      if (req.method === 'GET') return sendJson(res, 200, { tasks: queue.list() });
+      if (req.method === 'POST') {
+        let body;
+        try { body = await readBody(req); } catch (e) { return sendJson(res, 400, { error: e.message }); }
+        try {
+          const t = await queue.enqueue({
+            type: body.type,
+            label: body.label,
+            prompt: body.prompt,
+            command: body.command,
+            cwd: body.cwd || config.defaultCwd,
+            useWorktree: Boolean(body.useWorktree),
+            permissionMode: body.permissionMode,
+          });
+          return sendJson(res, 201, t);
+        } catch (e) { return sendJson(res, 400, { error: e.message }); }
+      }
+      return sendJson(res, 405, { error: 'method not allowed' });
+    }
+
+    const task = queue.getRaw(tid);
+    if (!task) return sendJson(res, 404, { error: 'no such task' });
+
+    if (!taction) {
+      if (req.method === 'GET') return sendJson(res, 200, queue.list().find((t) => t.id === tid));
+      if (req.method === 'DELETE') {
+        const ok = queue.remove(tid);
+        return sendJson(res, ok ? 200 : 409, { ok });
+      }
+      return sendJson(res, 405, { error: 'method not allowed' });
+    }
+
+    if (taction === 'diff' && req.method === 'GET') {
+      try {
+        const d = await queue.diff(tid);
+        return d ? sendJson(res, 200, d) : sendJson(res, 409, { error: 'no worktree for task' });
+      } catch (e) { return sendJson(res, 500, { error: e.message }); }
+    }
+    if (taction === 'commit' && req.method === 'POST') {
+      let body;
+      try { body = await readBody(req); } catch (e) { return sendJson(res, 400, { error: e.message }); }
+      try {
+        const ok = await queue.commit(tid, body.message);
+        return sendJson(res, ok ? 200 : 409, { ok });
+      } catch (e) { return sendJson(res, 500, { error: e.message }); }
+    }
+    if (taction === 'merge' && req.method === 'POST') {
+      try {
+        const ok = await queue.merge(tid);
+        return sendJson(res, ok ? 200 : 409, { ok });
+      } catch (e) { return sendJson(res, 500, { error: e.message }); }
+    }
+    if (taction === 'discard' && req.method === 'POST') {
+      try {
+        const ok = await queue.discard(tid);
+        return sendJson(res, ok ? 200 : 409, { ok });
+      } catch (e) { return sendJson(res, 500, { error: e.message }); }
+    }
+    return sendJson(res, 404, { error: 'unknown route' });
   }
 
   if (sub === 'jobs') {
