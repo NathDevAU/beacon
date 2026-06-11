@@ -126,27 +126,140 @@ async function runJob() {
   }
 }
 
+async function runAgent() {
+  const prompt = $('cmd').value.trim();
+  const cwd = $('cwd').value.trim();
+  if (!prompt) return;
+  try {
+    const job = await api('/api/jobs', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'agent', prompt, cwd: cwd || undefined }),
+    });
+    $('cmd').value = '';
+    await refresh();
+    openJob(job.id);
+  } catch (e) { alert('Failed to start agent: ' + e.message); }
+}
+
+async function resumeAgent() {
+  if (!currentSessionId) return;
+  const prompt = window.prompt('Resume — your next message to the agent:');
+  if (prompt == null || !prompt.trim()) return;
+  try {
+    const job = await api('/api/jobs', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'agent', prompt: prompt.trim(), resume: currentSessionId, cwd: currentJobCwd || undefined }),
+    });
+    await refresh();
+    openJob(job.id);
+  } catch (e) { alert('Resume failed: ' + e.message); }
+}
+
 // ---- job detail + live stream ----------------------------------------------
 let es = null;
 let currentJob = null;
+let currentJobCwd = null;
 
 function appendRec(rec) {
   const out = $('output');
-  const span = document.createElement('span');
-  span.className = rec.stream;
-  span.textContent = rec.data;
-  out.appendChild(span);
+  if (rec.stream === 'event') {
+    appendEvent(rec, out);
+  } else {
+    const span = document.createElement('span');
+    span.className = rec.stream;
+    span.textContent = rec.data;
+    out.appendChild(span);
+  }
   // autoscroll if near bottom
   const nearBottom = out.scrollHeight - out.scrollTop - out.clientHeight < 60;
   if (nearBottom) out.scrollTop = out.scrollHeight;
 }
 
+// Render a structured agent event (kind-tagged) as a card.
+function appendEvent(rec, out) {
+  const d = rec.data || {};
+  if (rec.kind === 'assistant') {
+    if (d.text) {
+      const el = document.createElement('div');
+      el.className = 'ev ev-assistant';
+      el.textContent = d.text;
+      out.appendChild(el);
+    }
+    for (const t of d.toolUses || []) {
+      const el = document.createElement('div');
+      el.className = 'ev ev-tool';
+      el.textContent = `🔧 ${t.name} ${shortInput(t.input)}`;
+      out.appendChild(el);
+    }
+  } else if (rec.kind === 'tool_result') {
+    const el = document.createElement('div');
+    el.className = 'ev ev-toolresult';
+    el.textContent = '↳ tool result';
+    out.appendChild(el);
+  } else if (rec.kind === 'control') {
+    showDecision(d);
+  } else if (rec.kind === 'result') {
+    const el = document.createElement('div');
+    el.className = 'ev ev-result';
+    el.textContent = (d.result || '(done)') + (d.costUsd != null ? `  ·  $${d.costUsd}` : '');
+    out.appendChild(el);
+    hideDecision();
+  } else if (rec.kind === 'system' && d.sub === 'init') {
+    const el = document.createElement('div');
+    el.className = 'ev ev-system';
+    el.textContent = `● session started · ${d.model || ''}`;
+    out.appendChild(el);
+  }
+}
+
+function shortInput(input) {
+  if (!input) return '';
+  try {
+    const s = typeof input === 'string' ? input : JSON.stringify(input);
+    return s.length > 120 ? s.slice(0, 120) + '…' : s;
+  } catch (_) { return ''; }
+}
+
+// ---- agent permission decisions --------------------------------------------
+let pendingRequestId = null;
+
+function showDecision(d) {
+  pendingRequestId = d.requestId;
+  const summary = d.tool ? `Allow ${d.tool}? ${shortInput(d.input)}` : 'Agent is awaiting a decision.';
+  $('decisionSummary').textContent = summary;
+  $('agentDecision').classList.remove('hidden');
+}
+
+function hideDecision() {
+  pendingRequestId = null;
+  $('agentDecision').classList.add('hidden');
+}
+
+async function decide(allow) {
+  if (!currentJob || !pendingRequestId) return;
+  try {
+    await api('/api/jobs/' + currentJob + '/decision', {
+      method: 'POST',
+      body: JSON.stringify({ requestId: pendingRequestId, allow }),
+    });
+    hideDecision();
+  } catch (e) { alert(e.message); }
+}
+
+let currentJobType = 'process';
+let currentSessionId = null;
+
 function setDetailStatus(status) {
   const b = $('detailStatus');
   b.textContent = status;
   b.className = 'badge ' + status;
-  $('killBtn').style.display = status === 'running' ? '' : 'none';
-  $('stdin').disabled = status !== 'running';
+  const running = status === 'running';
+  $('killBtn').style.display = running ? '' : 'none';
+  $('stdin').disabled = !running;
+  // Resume is offered for finished agent sessions that captured a session id.
+  const canResume = currentJobType === 'agent' && !running && !!currentSessionId;
+  $('resumeBtn').style.display = canResume ? '' : 'none';
+  if (!running) hideDecision();
 }
 
 async function openJob(id) {
@@ -159,9 +272,15 @@ async function openJob(id) {
 
   let job;
   try { job = await api('/api/jobs/' + id); } catch (e) { alert(e.message); return showList(); }
+  currentJobType = job.type || 'process';
+  currentSessionId = job.sessionId || null;
+  currentJobCwd = job.cwd || null;
+  hideDecision();
   $('detailLabel').textContent = job.label;
   $('meta').textContent = `${job.command}\n${job.cwd} · pid ${job.pid || '-'} · started ${fmtTime(job.startedAt)}`;
+  $('stdin').placeholder = currentJobType === 'agent' ? 'reply to the agent + Enter' : 'send stdin + Enter';
   setDetailStatus(job.status);
+  if (job.awaiting) showDecision(job.awaiting);
 
   // Stream (replays buffer from seq 0, then live). EventSource can't set headers,
   // so the token rides as a query param (daemon accepts ?token=).
@@ -275,6 +394,10 @@ $('settingsBtn').onclick = () => { stopPolling(); store.clear(); show('setup'); 
 $('managePresetsBtn').onclick = openPresets;
 $('presetsBackBtn').onclick = backFromPresets;
 $('addPresetBtn').onclick = addPreset;
+$('agentBtn').onclick = runAgent;
+$('resumeBtn').onclick = resumeAgent;
+$('approveBtn').onclick = () => decide(true);
+$('denyBtn').onclick = () => decide(false);
 
 $('presets').onchange = (e) => {
   if (!e.target.value) return;

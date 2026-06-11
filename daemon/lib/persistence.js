@@ -99,6 +99,11 @@ function recordStatus(job) {
   });
 }
 
+// Persist an agent session id once it's discovered (for --resume after a restart).
+function recordSession(job) {
+  writeLine(job.id, { t: 'session', sessionId: job.sessionId });
+}
+
 function closeJob(id) {
   const s = streams.get(id);
   if (s) {
@@ -137,6 +142,8 @@ function readJournal(file, maxRecords) {
       if (typeof obj.seq === 'number' && obj.seq >= seq) seq = obj.seq + 1;
     } else if (obj.t === 'status') {
       status = obj;
+    } else if (obj.t === 'session' && obj.sessionId) {
+      meta = meta ? { ...meta, sessionId: obj.sessionId } : meta;
     }
   }
   if (!meta) return null;
@@ -211,6 +218,7 @@ module.exports = {
   recordMeta,
   recordRec,
   recordStatus,
+  recordSession,
   closeJob,
   removeJournal,
   restore,

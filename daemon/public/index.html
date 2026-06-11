@@ -44,6 +44,7 @@
       <div class="row">
         <select id="presets"><option value="">— presets —</option></select>
         <button id="managePresetsBtn" class="ghost" title="Manage presets">✎</button>
+        <button id="agentBtn" class="ghost" title="Start a Claude agent session (Command = prompt)">🤖</button>
         <button id="runBtn" class="primary">Run</button>
       </div>
     </div>
@@ -63,10 +64,16 @@
         <strong id="detailLabel">job</strong>
         <span id="detailStatus" class="badge"></span>
       </div>
+      <button id="resumeBtn" class="ghost" style="display:none" title="Resume this agent session">⟳</button>
       <button id="killBtn" class="danger">Kill</button>
     </header>
     <div id="meta" class="meta muted"></div>
     <pre id="output" class="output"></pre>
+    <div id="agentDecision" class="row decision hidden">
+      <span id="decisionSummary" class="grow"></span>
+      <button id="denyBtn" class="danger">Deny</button>
+      <button id="approveBtn" class="primary">Approve</button>
+    </div>
     <div class="row stdin">
       <input id="stdin" type="text" autocomplete="off" placeholder="send stdin + Enter" />
       <button id="sendBtn" class="ghost">Send</button>

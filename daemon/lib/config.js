@@ -53,6 +53,8 @@ function loadConfig() {
       process.env.BEACON_DATA_DIR || file.dataDir || path.join(__dirname, '..', '..', 'data'),
     retain: Number(process.env.BEACON_RETAIN || file.retain || 200),
     notify: file.notify || null,
+    agentCommand: process.env.BEACON_AGENT_CMD || file.agentCommand || null,
+    defaultPermissionMode: file.defaultPermissionMode || null,
     configPath: CONFIG_PATH,
   };
 }

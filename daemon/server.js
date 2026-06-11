@@ -15,7 +15,7 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const config = loadConfig();
 
 // Persistence: configure the journal dir, then rehydrate any jobs from a prior run.
-jobs.configure({ dataDir: config.dataDir, retain: config.retain });
+jobs.configure({ dataDir: config.dataDir, retain: config.retain, agentCommand: config.agentCommand });
 const restored = jobs.restore();
 
 // Push: notify the phone on terminal job status / agent awaiting input.
@@ -188,11 +188,23 @@ async function handleApi(req, res, url) {
           return sendJson(res, 400, { error: e.message });
         }
         try {
-          const job = jobs.create({
-            command: body.command,
-            cwd: body.cwd || config.defaultCwd,
-            label: body.label,
-          });
+          const job =
+            body.type === 'agent'
+              ? jobs.createAgent({
+                  prompt: body.prompt || body.command,
+                  cwd: body.cwd || config.defaultCwd,
+                  label: body.label,
+                  permissionMode: body.permissionMode || config.defaultPermissionMode || undefined,
+                  model: body.model,
+                  resume: body.resume,
+                  allowedTools: body.allowedTools,
+                  maxTurns: body.maxTurns,
+                })
+              : jobs.create({
+                  command: body.command,
+                  cwd: body.cwd || config.defaultCwd,
+                  label: body.label,
+                });
           return sendJson(res, 201, jobs.summary(job));
         } catch (e) {
           return sendJson(res, 400, { error: e.message });
@@ -208,7 +220,7 @@ async function handleApi(req, res, url) {
     // /api/jobs/:id/stream
     if (action === 'stream') return streamJob(req, res, id);
 
-    // /api/jobs/:id/input
+    // /api/jobs/:id/input  (agent jobs: a user turn; process jobs: raw stdin)
     if (action === 'input' && req.method === 'POST') {
       let body;
       try {
@@ -216,7 +228,20 @@ async function handleApi(req, res, url) {
       } catch (e) {
         return sendJson(res, 400, { error: e.message });
       }
-      const ok = jobs.sendInput(id, body.data == null ? '' : String(body.data));
+      const text = body.data == null ? '' : String(body.data);
+      const ok = job.type === 'agent' ? jobs.sendTurn(id, text) : jobs.sendInput(id, text);
+      return sendJson(res, ok ? 200 : 409, { ok });
+    }
+
+    // /api/jobs/:id/decision  (agent permission: { requestId, allow, message? })
+    if (action === 'decision' && req.method === 'POST') {
+      let body;
+      try {
+        body = await readBody(req);
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+      const ok = jobs.decide(id, body.requestId, Boolean(body.allow), body.message);
       return sendJson(res, ok ? 200 : 409, { ok });
     }
 
