@@ -16,6 +16,9 @@
     <div class="card">
       <h1>🛰 Beacon</h1>
       <p class="muted">Connect to your daemon.</p>
+      <label>Name <span class="muted">(optional)</span>
+        <input id="hostName" type="text" autocomplete="off" placeholder="e.g. mswinsvr25-ai" />
+      </label>
       <label>Base URL
         <input id="baseUrl" type="url" inputmode="url" autocomplete="off" placeholder="http://100.x.x.x:8765" />
       </label>
@@ -31,6 +34,7 @@
   <section id="list" class="screen hidden">
     <header class="bar">
       <div><strong>Beacon</strong> <span id="hostBadge" class="badge"></span></div>
+      <button id="hostsBtn" class="ghost" title="Hosts">⇄</button>
       <button id="tasksBtn" class="ghost" title="Tasks">📋</button>
       <button id="settingsBtn" class="ghost" title="Disconnect">⚙</button>
     </header>
@@ -128,6 +132,22 @@
     </div>
     <ul id="taskList" class="jobs"></ul>
     <pre id="taskDiff" class="output hidden"></pre>
+  </section>
+
+  <!-- Hosts (fleet) screen -->
+  <section id="hosts-screen" class="screen hidden">
+    <header class="bar">
+      <button id="hostsBackBtn" class="ghost">←</button>
+      <div class="grow"><strong>Hosts</strong></div>
+      <button id="addHostBtn" class="ghost" title="Add host">＋</button>
+    </header>
+    <div class="card">
+      <label class="chk" style="display:flex;align-items:center;gap:8px;margin:0;white-space:nowrap">
+        <input id="aggregateChk" type="checkbox" style="width:auto;margin:0" />
+        Aggregate job list across all hosts
+      </label>
+    </div>
+    <ul id="hostList" class="jobs"></ul>
   </section>
 
   <script src="/app.js"></script>

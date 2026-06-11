@@ -7,19 +7,53 @@ const show = (id) => {
   $(id).classList.remove('hidden');
 };
 
+function rid() { return Math.random().toString(36).slice(2, 9); }
+
+// Multi-host registry: a list of { id, name, base, token } plus the active id and an
+// aggregate toggle. Legacy single-host creds are migrated on first load.
 const store = {
-  get base() { return localStorage.getItem('beacon.base') || ''; },
-  set base(v) { localStorage.setItem('beacon.base', v); },
-  get token() { return localStorage.getItem('beacon.token') || ''; },
-  set token(v) { localStorage.setItem('beacon.token', v); },
-  clear() { localStorage.removeItem('beacon.base'); localStorage.removeItem('beacon.token'); },
+  get hosts() { try { return JSON.parse(localStorage.getItem('beacon.hosts') || '[]'); } catch (_) { return []; } },
+  set hosts(v) { localStorage.setItem('beacon.hosts', JSON.stringify(v)); },
+  get activeId() { return localStorage.getItem('beacon.activeId') || ''; },
+  set activeId(v) { localStorage.setItem('beacon.activeId', v); },
+  get active() { const h = this.hosts; return h.find((x) => x.id === this.activeId) || h[0] || null; },
+  get base() { return this.active ? this.active.base : ''; },
+  get token() { return this.active ? this.active.token : ''; },
+  get aggregate() { return localStorage.getItem('beacon.aggregate') === '1'; },
+  set aggregate(v) { localStorage.setItem('beacon.aggregate', v ? '1' : '0'); },
+  upsert(host) {
+    const hosts = this.hosts;
+    const i = hosts.findIndex((h) => h.base === host.base);
+    let id;
+    if (i >= 0) { id = hosts[i].id; hosts[i] = { ...hosts[i], ...host, id }; }
+    else { id = rid(); hosts.push({ id, ...host }); }
+    this.hosts = hosts;
+    return id;
+  },
+  removeHost(id) {
+    this.hosts = this.hosts.filter((h) => h.id !== id);
+    if (this.activeId === id) this.activeId = (this.hosts[0] && this.hosts[0].id) || '';
+  },
+  migrate() {
+    const oldBase = localStorage.getItem('beacon.base');
+    if (oldBase && !this.hosts.length) {
+      this.activeId = this.upsert({ name: 'default', base: oldBase, token: localStorage.getItem('beacon.token') || '' });
+    }
+    localStorage.removeItem('beacon.base');
+    localStorage.removeItem('beacon.token');
+  },
+  clearAll() {
+    localStorage.removeItem('beacon.hosts');
+    localStorage.removeItem('beacon.activeId');
+    localStorage.removeItem('beacon.aggregate');
+  },
 };
 
-async function api(path, opts = {}) {
-  const res = await fetch(store.base + path, {
+async function apiFor(host, path, opts = {}) {
+  const res = await fetch(host.base + path, {
     ...opts,
     headers: {
-      'Authorization': 'Bearer ' + store.token,
+      'Authorization': 'Bearer ' + host.token,
       ...(opts.body ? { 'Content-Type': 'application/json' } : {}),
       ...(opts.headers || {}),
     },
@@ -31,6 +65,12 @@ async function api(path, opts = {}) {
     throw new Error(msg);
   }
   return res.status === 204 ? null : res.json();
+}
+
+async function api(path, opts = {}) {
+  const a = store.active;
+  if (!a) throw new Error('no active host');
+  return apiFor(a, path, opts);
 }
 
 const fmtTime = (t) => new Date(t).toLocaleTimeString();
@@ -46,19 +86,25 @@ const fmtAgo = (t) => {
 async function connect() {
   const base = $('baseUrl').value.trim().replace(/\/$/, '');
   const token = $('token').value.trim();
+  const name = $('hostName').value.trim();
   $('setupErr').textContent = '';
   if (!base) { $('setupErr').textContent = 'Base URL required'; return; }
-  store.base = base;
-  store.token = token;
+  store.activeId = store.upsert({ name: name || base, base, token });
   try {
     const h = await api('/api/health');
-    $('hostBadge').textContent = h.host + ' · v' + h.version;
+    setHostBadge(h);
     show('list');
     await loadPresets();
     await refresh();
+    startListPolling();
   } catch (e) {
     $('setupErr').textContent = e.message;
   }
+}
+
+function setHostBadge(h) {
+  const a = store.active;
+  $('hostBadge').textContent = (a && a.name ? a.name : h.host) + ' · v' + h.version;
 }
 
 async function loadPresets() {
@@ -79,25 +125,52 @@ async function loadPresets() {
 let listTimer = null;
 
 async function refresh() {
+  if (store.aggregate && store.hosts.length > 1) return refreshAggregated();
   let data;
   try { data = await api('/api/jobs'); } catch (e) { return; }
+  renderJobs(data.jobs.map((j) => ({ ...j, _hostId: store.activeId })), false);
+}
+
+// Fan out to every host and merge their job lists (best-effort; unreachable hosts skipped).
+async function refreshAggregated() {
+  const results = await Promise.all(store.hosts.map(async (h) => {
+    try {
+      const d = await apiFor(h, '/api/jobs');
+      return d.jobs.map((j) => ({ ...j, _hostId: h.id, _hostName: h.name }));
+    } catch (_) { return []; }
+  }));
+  renderJobs([].concat(...results), true);
+}
+
+function renderJobs(jobs, showHost) {
   const ul = $('jobs');
   ul.innerHTML = '';
-  const sorted = data.jobs.sort((a, b) => b.startedAt - a.startedAt);
+  const sorted = jobs.sort((a, b) => b.startedAt - a.startedAt);
   if (!sorted.length) {
     ul.innerHTML = '<li class="muted" style="cursor:default">No jobs yet.</li>';
+    return;
   }
   for (const j of sorted) {
     const li = document.createElement('li');
+    const typeTag = j.type === 'agent' ? '🤖 ' : '';
     li.innerHTML =
       `<div class="top"><span class="lbl"></span><span class="badge ${j.status}">${j.status}</span></div>` +
       `<div class="sub"></div>`;
-    li.querySelector('.lbl').textContent = j.label;
-    li.querySelector('.sub').textContent =
-      `${j.cwd} · started ${fmtAgo(j.startedAt)}`;
-    li.onclick = () => openJob(j.id);
+    li.querySelector('.lbl').textContent = typeTag + j.label;
+    const hostPrefix = showHost && j._hostName ? j._hostName + ' · ' : '';
+    li.querySelector('.sub').textContent = `${hostPrefix}${j.cwd} · started ${fmtAgo(j.startedAt)}`;
+    li.onclick = () => openJobOnHost(j._hostId, j.id);
     ul.appendChild(li);
   }
+}
+
+// Switch the active host if needed, then open the job there.
+async function openJobOnHost(hostId, jobId) {
+  if (hostId && hostId !== store.activeId) {
+    store.activeId = hostId;
+    try { setHostBadge(await api('/api/health')); } catch (_) {}
+  }
+  openJob(jobId);
 }
 
 function startListPolling() {
@@ -469,6 +542,63 @@ function backFromTasks() {
   startListPolling();
 }
 
+// ---- hosts (fleet) ----------------------------------------------------------
+function openHosts() {
+  stopPolling();
+  show('hosts-screen');
+  $('aggregateChk').checked = store.aggregate;
+  renderHosts();
+}
+
+function renderHosts() {
+  const ul = $('hostList');
+  ul.innerHTML = '';
+  const hosts = store.hosts;
+  if (!hosts.length) {
+    ul.innerHTML = '<li class="muted" style="cursor:default">No hosts. Tap ＋ to add one.</li>';
+  }
+  for (const h of hosts) {
+    const li = document.createElement('li');
+    li.style.cursor = 'default';
+    const activeTag = h.id === store.activeId ? '<span class="badge running">active</span>' : '<span class="badge"></span>';
+    li.innerHTML =
+      `<div class="top"><span class="lbl"></span>${activeTag}</div>` +
+      `<div class="sub"></div><div class="row taskActions" style="margin-top:8px"></div>`;
+    li.querySelector('.lbl').textContent = h.name || h.base;
+    li.querySelector('.sub').textContent = h.base;
+    const actions = li.querySelector('.taskActions');
+    actions.appendChild(btn('Use', 'primary', () => useHost(h.id)));
+    actions.appendChild(btn('Remove', 'danger', () => {
+      if (confirm('Remove this host?')) { store.removeHost(h.id); renderHosts(); }
+    }));
+    ul.appendChild(li);
+  }
+}
+
+async function useHost(id) {
+  store.activeId = id;
+  try {
+    setHostBadge(await api('/api/health'));
+    show('list');
+    await loadPresets();
+    await refresh();
+    startListPolling();
+  } catch (e) { alert('Cannot reach host: ' + e.message); }
+}
+
+function addHost() {
+  $('hostName').value = '';
+  $('baseUrl').value = '';
+  $('token').value = '';
+  show('setup');
+}
+
+function backFromHosts() {
+  show('list');
+  refresh();
+  startListPolling();
+}
+
 // ---- wiring -----------------------------------------------------------------
 $('connectBtn').onclick = connect;
 $('runBtn').onclick = runJob;
@@ -476,7 +606,11 @@ $('refreshBtn').onclick = refresh;
 $('backBtn').onclick = showList;
 $('killBtn').onclick = killJob;
 $('sendBtn').onclick = sendStdin;
-$('settingsBtn').onclick = () => { stopPolling(); store.clear(); show('setup'); };
+$('settingsBtn').onclick = () => { stopPolling(); store.clearAll(); addHost(); };
+$('hostsBtn').onclick = openHosts;
+$('hostsBackBtn').onclick = backFromHosts;
+$('addHostBtn').onclick = addHost;
+$('aggregateChk').onchange = (e) => { store.aggregate = e.target.checked; };
 $('managePresetsBtn').onclick = openPresets;
 $('presetsBackBtn').onclick = backFromPresets;
 $('addPresetBtn').onclick = addPreset;
@@ -502,13 +636,15 @@ $('cmd').addEventListener('keydown', (e) => { if (e.key === 'Enter') runJob(); }
 $('stdin').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendStdin(); });
 $('token').addEventListener('keydown', (e) => { if (e.key === 'Enter') connect(); });
 
-// auto-connect if we have stored creds; otherwise prefill base with current origin
+// auto-connect to the active host if we have one; otherwise show setup.
 (function init() {
-  if (store.base && store.token) {
-    $('baseUrl').value = store.base;
-    $('token').value = store.token;
+  store.migrate();
+  const a = store.active;
+  if (a) {
+    $('hostName').value = a.name || '';
+    $('baseUrl').value = a.base;
+    $('token').value = a.token;
     connect();
-    startListPolling();
   } else {
     $('baseUrl').value = location.origin;
     show('setup');

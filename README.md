@@ -11,14 +11,27 @@ code leaving your machine.
 > the phone**, and **multi-host** fleets. See [docs/DECISIONS.md](docs/DECISIONS.md) for the
 > full rationale and competitive landscape.
 
-## What v1 does
+## What it does
 
+**Foundation (v1)**
 - Start arbitrary commands as tracked **jobs** (builds, tests, scripts, `claude -p` runs).
-- **Stream live output** to your phone (Server-Sent Events).
+- **Stream live output** to your phone (Server-Sent Events); buffered + replayed on reconnect.
 - **Send stdin** to a running job, and **kill** it (full process-tree kill on Windows).
-- Survive client disconnects — output is buffered server-side and replayed on reconnect.
-- Installable **PWA** served by the daemon itself (add to Android home screen).
-- **Bearer-token auth**, bound to your Tailscale IP so only your tailnet can reach it.
+- Installable **PWA** served by the daemon itself; **bearer-token auth** bound to Tailscale.
+
+**v2 (June 2026) — agent-native job plane**
+- **Durable**: jobs persist to a JSONL journal and survive a daemon restart; jobs left
+  running by a crashed daemon restore as `orphaned`. Ships a Windows Service installer
+  (`scripts/install-service.ps1`) for true cold-start.
+- **Push**: ntfy notification when a job finishes/fails or an agent **needs your input**.
+- **Agent sessions**: drive **Claude Code** over its headless stream-json interface — a
+  chat view with tool-call cards, **Approve/Deny** permission prompts, follow-up turns, and
+  **resume**. Works with **API keys and local models** (see [docs/AGENT-PROTOCOL.md](docs/AGENT-PROTOCOL.md)).
+- **Parallel tasks & review**: a task **queue** (concurrency-capped) with **worktree-per-task**
+  isolation; review the **diff** from your phone and **commit / merge / discard**.
+- **Fleet**: a **multi-host registry** in the PWA — switch between daemons and see an
+  aggregated job list. (Per-host push is inherent: each daemon has its own ntfy topic.)
+- **Presets** manager (CRUD) in the PWA, persisted server-side.
 
 ## Quick start
 
@@ -59,12 +72,18 @@ The relay tier is intentionally **Tailscale**, not a custom server, for v1. See
 | Path | Purpose |
 |------|---------|
 | `daemon/server.js` | HTTP + SSE server, routing, static PWA serving |
-| `daemon/lib/jobs.js` | Job lifecycle: spawn, buffer, stream, stdin, kill |
+| `daemon/lib/jobs.js` | Job + agent lifecycle: spawn, buffer, stream, stdin, kill, status hook |
+| `daemon/lib/persistence.js` | JSONL job journals: persist, restore, orphan-detect, retention |
+| `daemon/lib/agent.js` | Claude stream-json protocol: argv, NDJSON parse, turns, decisions |
+| `daemon/lib/queue.js` | Task queue: concurrency cap, lifecycle, worktree review actions |
+| `daemon/lib/worktree.js` | `git worktree` wrappers (isolation, diff, commit, merge) |
+| `daemon/lib/notify.js` | ntfy push on job/agent state changes |
+| `daemon/lib/presets.js` | Server-side preset store (CRUD) |
 | `daemon/lib/auth.js` | Constant-time bearer-token check |
 | `daemon/lib/config.js` | Config + env resolution |
 | `daemon/public/` | The PWA (vanilla JS, zero build step) |
-| `scripts/` | `gen-token.js`, `start-daemon.ps1`, service install notes |
-| `docs/` | Architecture, decisions (ADRs), roadmap |
+| `scripts/` | `gen-token.js`, `start-daemon.ps1`, `install-service.ps1`, service notes |
+| `docs/` | Architecture, decisions (ADRs), roadmap, gap analysis, agent protocol |
 
 ## Runtime
 
