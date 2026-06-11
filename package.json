@@ -1,0 +1,15 @@
+{
+  "name": "beacon",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Self-hosted control plane for AI coding agents and long-running jobs, driven from your phone over Tailscale.",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node daemon/server.js",
+    "gen-token": "node scripts/gen-token.js"
+  },
+  "license": "MIT"
+}

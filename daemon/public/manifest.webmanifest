@@ -1,0 +1,14 @@
+{
+  "name": "Beacon",
+  "short_name": "Beacon",
+  "description": "Control plane for AI coding agents and long-running jobs.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0e14",
+  "theme_color": "#0b0e14",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

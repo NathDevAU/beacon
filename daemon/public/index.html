@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0e14" />
+  <title>Beacon</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Setup / connect screen -->
+  <section id="setup" class="screen">
+    <div class="card">
+      <h1>🛰 Beacon</h1>
+      <p class="muted">Connect to your daemon.</p>
+      <label>Base URL
+        <input id="baseUrl" type="url" inputmode="url" autocomplete="off" placeholder="http://100.x.x.x:8765" />
+      </label>
+      <label>Token
+        <input id="token" type="password" autocomplete="off" placeholder="paste daemon token" />
+      </label>
+      <button id="connectBtn" class="primary">Connect</button>
+      <p id="setupErr" class="err"></p>
+    </div>
+  </section>
+
+  <!-- Job list screen -->
+  <section id="list" class="screen hidden">
+    <header class="bar">
+      <div><strong>Beacon</strong> <span id="hostBadge" class="badge"></span></div>
+      <button id="settingsBtn" class="ghost" title="Disconnect">⚙</button>
+    </header>
+
+    <div class="card">
+      <label>Command
+        <input id="cmd" type="text" autocomplete="off" placeholder="e.g. npm test" />
+      </label>
+      <label>Working dir <span class="muted">(optional)</span>
+        <input id="cwd" type="text" autocomplete="off" placeholder="defaults to daemon default" />
+      </label>
+      <div class="row">
+        <select id="presets"><option value="">— presets —</option></select>
+        <button id="runBtn" class="primary">Run</button>
+      </div>
+    </div>
+
+    <div class="listhead">
+      <span>Jobs</span>
+      <button id="refreshBtn" class="ghost">↻</button>
+    </div>
+    <ul id="jobs" class="jobs"></ul>
+  </section>
+
+  <!-- Job detail screen -->
+  <section id="detail" class="screen hidden">
+    <header class="bar">
+      <button id="backBtn" class="ghost">←</button>
+      <div class="grow">
+        <strong id="detailLabel">job</strong>
+        <span id="detailStatus" class="badge"></span>
+      </div>
+      <button id="killBtn" class="danger">Kill</button>
+    </header>
+    <div id="meta" class="meta muted"></div>
+    <pre id="output" class="output"></pre>
+    <div class="row stdin">
+      <input id="stdin" type="text" autocomplete="off" placeholder="send stdin + Enter" />
+      <button id="sendBtn" class="ghost">Send</button>
+    </div>
+  </section>
+
+  <script src="/app.js"></script>
+</body>
+</html>

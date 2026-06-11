@@ -1,0 +1,10 @@
+{
+  "token": "REPLACE_ME_run_scripts/gen-token.js",
+  "host": "100.95.159.103",
+  "port": 8765,
+  "defaultCwd": "D:\\Claude",
+  "presets": [
+    { "label": "ecc: run tests", "command": "node tests/run-all.js", "cwd": "D:\\Claude\\ecc" },
+    { "label": "Claude: quick prompt", "command": "claude -p \"summarize git status\"", "cwd": "D:\\Claude\\ecc" }
+  ]
+}
