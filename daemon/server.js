@@ -12,6 +12,10 @@ const VERSION = require('../package.json').version;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const config = loadConfig();
 
+// Persistence: configure the journal dir, then rehydrate any jobs from a prior run.
+jobs.configure({ dataDir: config.dataDir, retain: config.retain });
+const restored = jobs.restore();
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -232,6 +236,7 @@ server.listen(config.port, config.host, () => {
   } else {
     console.log(`  token: ${config.token.slice(0, 4)}…${config.token.slice(-4)} (from ${config.configPath})`);
   }
+  if (restored) console.log(`  restored ${restored} job(s) from ${config.dataDir}`);
   console.log('  open the URL above on a device joined to your tailnet.\n');
 });
 

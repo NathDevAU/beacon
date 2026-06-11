@@ -1,14 +1,27 @@
 # Running Beacon as a Windows Service
 
 For "cold start from the phone" (the daemon answers even when no one is logged in and no
-terminal is open), run it as a service. Two common options:
+terminal is open), run it as a service.
 
-## Option A — NSSM (simplest)
+## Recommended — `install-service.ps1`
 
-[NSSM](https://nssm.cc/) wraps any exe as a service.
+The repo ships an idempotent installer that wraps NSSM, wires log rotation, auto-start, and
+a Tailscale start-ordering dependency. From an **elevated** PowerShell:
 
 ```powershell
-choco install nssm -y                       # if you have Chocolatey
+choco install nssm -y                        # one-time, if you don't have NSSM
+cd D:\Claude\beacon
+.\scripts\install-service.ps1                # install + start
+.\scripts\install-service.ps1 -User ".\Administrator"   # run as a user (PATH/profile for claude, npm)
+.\scripts\install-service.ps1 -Remove        # stop + remove
+```
+
+It auto-detects the project root, `node`, and the Tailscale service, and refreshes config in
+place if the service already exists.
+
+## Manual — raw NSSM (what the script automates)
+
+```powershell
 $node = (Get-Command node).Source
 $root = "D:\Claude\beacon"
 nssm install Beacon $node "$root\daemon\server.js"
