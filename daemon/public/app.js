@@ -205,6 +205,65 @@ function showList() {
   startListPolling();
 }
 
+// ---- presets manager --------------------------------------------------------
+async function openPresets() {
+  stopPolling();
+  show('presets-screen');
+  await renderPresetList();
+}
+
+async function renderPresetList() {
+  let data;
+  try { data = await api('/api/presets'); } catch (_) { return; }
+  const ul = $('presetList');
+  ul.innerHTML = '';
+  if (!data.presets.length) {
+    ul.innerHTML = '<li class="muted" style="cursor:default">No presets yet.</li>';
+  }
+  for (const p of data.presets) {
+    const li = document.createElement('li');
+    li.innerHTML =
+      `<div class="top"><span class="lbl"></span><button class="danger">✕</button></div>` +
+      `<div class="sub"></div>`;
+    li.querySelector('.lbl').textContent = p.label;
+    li.querySelector('.sub').textContent = p.command + (p.cwd ? ' · ' + p.cwd : '');
+    li.querySelector('button').onclick = () => deletePreset(p.id);
+    ul.appendChild(li);
+  }
+}
+
+async function addPreset() {
+  const label = $('pLabel').value.trim();
+  const command = $('pCommand').value.trim();
+  const cwd = $('pCwd').value.trim();
+  $('presetErr').textContent = '';
+  if (!command) { $('presetErr').textContent = 'Command required'; return; }
+  try {
+    await api('/api/presets', {
+      method: 'POST',
+      body: JSON.stringify({ label: label || undefined, command, cwd: cwd || undefined }),
+    });
+    $('pLabel').value = ''; $('pCommand').value = ''; $('pCwd').value = '';
+    await renderPresetList();
+    await loadPresets();
+  } catch (e) { $('presetErr').textContent = e.message; }
+}
+
+async function deletePreset(id) {
+  if (!confirm('Delete this preset?')) return;
+  try {
+    await api('/api/presets/' + id, { method: 'DELETE' });
+    await renderPresetList();
+    await loadPresets();
+  } catch (e) { alert(e.message); }
+}
+
+function backFromPresets() {
+  show('list');
+  refresh();
+  startListPolling();
+}
+
 // ---- wiring -----------------------------------------------------------------
 $('connectBtn').onclick = connect;
 $('runBtn').onclick = runJob;
@@ -213,6 +272,9 @@ $('backBtn').onclick = showList;
 $('killBtn').onclick = killJob;
 $('sendBtn').onclick = sendStdin;
 $('settingsBtn').onclick = () => { stopPolling(); store.clear(); show('setup'); };
+$('managePresetsBtn').onclick = openPresets;
+$('presetsBackBtn').onclick = backFromPresets;
+$('addPresetBtn').onclick = addPreset;
 
 $('presets').onchange = (e) => {
   if (!e.target.value) return;

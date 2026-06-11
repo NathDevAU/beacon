@@ -43,6 +43,7 @@
       </label>
       <div class="row">
         <select id="presets"><option value="">— presets —</option></select>
+        <button id="managePresetsBtn" class="ghost" title="Manage presets">✎</button>
         <button id="runBtn" class="primary">Run</button>
       </div>
     </div>
@@ -70,6 +71,28 @@
       <input id="stdin" type="text" autocomplete="off" placeholder="send stdin + Enter" />
       <button id="sendBtn" class="ghost">Send</button>
     </div>
+  </section>
+
+  <!-- Presets manager screen -->
+  <section id="presets-screen" class="screen hidden">
+    <header class="bar">
+      <button id="presetsBackBtn" class="ghost">←</button>
+      <div class="grow"><strong>Presets</strong></div>
+    </header>
+    <div class="card">
+      <label>Label <span class="muted">(optional)</span>
+        <input id="pLabel" type="text" autocomplete="off" placeholder="e.g. run tests" />
+      </label>
+      <label>Command
+        <input id="pCommand" type="text" autocomplete="off" placeholder="e.g. npm test" />
+      </label>
+      <label>Working dir <span class="muted">(optional)</span>
+        <input id="pCwd" type="text" autocomplete="off" placeholder="defaults to daemon default" />
+      </label>
+      <button id="addPresetBtn" class="primary">Add preset</button>
+      <p id="presetErr" class="err"></p>
+    </div>
+    <ul id="presetList" class="jobs"></ul>
   </section>
 
   <script src="/app.js"></script>

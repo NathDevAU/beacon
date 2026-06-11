@@ -7,6 +7,8 @@ const path = require('path');
 const { loadConfig } = require('./lib/config');
 const { checkAuth } = require('./lib/auth');
 const jobs = require('./lib/jobs');
+const notify = require('./lib/notify');
+const presets = require('./lib/presets');
 
 const VERSION = require('../package.json').version;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -15,6 +17,13 @@ const config = loadConfig();
 // Persistence: configure the journal dir, then rehydrate any jobs from a prior run.
 jobs.configure({ dataDir: config.dataDir, retain: config.retain });
 const restored = jobs.restore();
+
+// Push: notify the phone on terminal job status / agent awaiting input.
+notify.configure(config.notify);
+jobs.onStatusChange((job) => notify.jobStatusChanged(job));
+
+// Presets: server-side store, seeded once from config.presets.
+presets.configure({ dataDir: config.dataDir, seed: config.presets });
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -138,7 +147,32 @@ async function handleApi(req, res, url) {
   }
 
   if (sub === 'presets') {
-    return sendJson(res, 200, { presets: config.presets, defaultCwd: config.defaultCwd });
+    const pid = parts[2];
+    if (!pid) {
+      if (req.method === 'GET') {
+        return sendJson(res, 200, { presets: presets.list(), defaultCwd: config.defaultCwd });
+      }
+      if (req.method === 'POST') {
+        let body;
+        try { body = await readBody(req); } catch (e) { return sendJson(res, 400, { error: e.message }); }
+        try { return sendJson(res, 201, presets.create(body)); }
+        catch (e) { return sendJson(res, 400, { error: e.message }); }
+      }
+      return sendJson(res, 405, { error: 'method not allowed' });
+    }
+    if (req.method === 'PUT') {
+      let body;
+      try { body = await readBody(req); } catch (e) { return sendJson(res, 400, { error: e.message }); }
+      try {
+        const updated = presets.update(pid, body);
+        return updated ? sendJson(res, 200, updated) : sendJson(res, 404, { error: 'no such preset' });
+      } catch (e) { return sendJson(res, 400, { error: e.message }); }
+    }
+    if (req.method === 'DELETE') {
+      const ok = presets.remove(pid);
+      return sendJson(res, ok ? 200 : 404, { ok });
+    }
+    return sendJson(res, 405, { error: 'method not allowed' });
   }
 
   if (sub === 'jobs') {
