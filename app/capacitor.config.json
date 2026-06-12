@@ -1,0 +1,11 @@
+{
+  "appId": "au.com.devicenzi.beacon",
+  "appName": "Beacon",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

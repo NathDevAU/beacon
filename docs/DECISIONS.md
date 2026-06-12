@@ -132,6 +132,25 @@ behavior must be validated by a spike before the daemon job type is built. The o
 
 ---
 
+## ADR-008 — Native APK via Capacitor (local-asset wrapper), not a TWA
+
+**Decision.** Ship an installable Android app by wrapping the existing PWA in **Capacitor**:
+the `daemon/public/*` assets are bundled into the APK and loaded locally (`http://localhost`
+WebView scheme); the app reaches the daemon over cleartext HTTP at its Tailscale address via
+the connect screen. Lives in `app/` to keep the zero-dep daemon clean. See `app/BUILD-APK.md`.
+
+**Why.** A Trusted Web Activity (Bubblewrap) needs the PWA on **HTTPS + a public domain** with
+Digital Asset Links — beacon is plain HTTP on a private `100.x` Tailscale IP, so a TWA would
+degrade to a browser Custom Tab. A Capacitor local-asset wrapper bundles the UI offline,
+permits cleartext to the daemon (`android:usesCleartextTraffic="true"`), and reuses the same
+Base-URL + token connect flow as the browser PWA. Token auth + Tailscale still apply.
+
+**Consequences.** One build dependency outside the daemon (Android Studio: SDK + JDK 17 +
+Gradle) — not installable on the headless host, so the APK is built locally by the operator.
+The `app/android/` project is committed so a clone builds without re-running `cap add`.
+
+---
+
 ## Open questions / deferred
 
 - **Cold start from phone**: Windows Service install — Phase 1 (`scripts/SERVICE.md`).

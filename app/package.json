@@ -1,0 +1,21 @@
+{
+  "name": "beacon-app",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Capacitor wrapper that packages the Beacon PWA as a native Android APK.",
+  "type": "module",
+  "scripts": {
+    "sync-web": "node scripts/sync-web.mjs",
+    "sync": "npm run sync-web && cap sync android",
+    "add-android": "npm run sync-web && cap add android",
+    "open": "cap open android",
+    "build:debug": "npm run sync && cd android && gradlew.bat assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/core": "^6.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0"
+  }
+}

@@ -646,7 +646,11 @@ $('token').addEventListener('keydown', (e) => { if (e.key === 'Enter') connect()
     $('token').value = a.token;
     connect();
   } else {
-    $('baseUrl').value = location.origin;
+    // In a browser, prefill the daemon's own origin. Inside the native (Capacitor) shell
+    // the origin is http://localhost, which is useless as a default — leave it blank so the
+    // placeholder prompts for the Tailscale URL.
+    const o = location.origin;
+    $('baseUrl').value = /localhost|127\.0\.0\.1|capacitor/i.test(o) ? '' : o;
     show('setup');
   }
   if ('serviceWorker' in navigator) {
