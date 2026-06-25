@@ -3,6 +3,7 @@ apply plugin: 'com.android.application'
 android {
     namespace "au.com.devicenzi.beacon"
     compileSdk rootProject.ext.compileSdkVersion
+    buildToolsVersion rootProject.ext.buildToolsVersion
     defaultConfig {
         applicationId "au.com.devicenzi.beacon"
         minSdkVersion rootProject.ext.minSdkVersion

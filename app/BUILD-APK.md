@@ -12,9 +12,18 @@ no public domain, no relay — same model as the browser PWA.
 
 ## One-time setup
 
-1. **Install Android Studio** (bundles the Android SDK, JDK 17, and Gradle):
-   https://developer.android.com/studio — on first launch let it install the default SDK +
-   an SDK Platform (API 34+) and Build-Tools.
+1. **Install Android Studio** (bundles the Android SDK and a JDK):
+   https://developer.android.com/studio — on first launch let it install an SDK Platform and
+   Build-Tools. The Gradle config in this repo is aligned to the **API 36** toolchain:
+   **JDK 21** (Android Studio's bundled JBR), SDK Platform 36 + Build-Tools 36, **Gradle
+   8.11.1** (the wrapper auto-downloads it), **AGP 8.9.1**. If you only have a different
+   platform installed, adjust `compileSdkVersion`/`targetSdkVersion`/`buildToolsVersion` in
+   `android/variables.gradle` to match.
+
+   > Build from your **interactive desktop session** (Android Studio, or your own PowerShell
+   > window). A locked-down/non-interactive service session can fail with `Unable to establish
+   > loopback connection` because the JVM's NIO selector self-pipe is blocked there — that's an
+   > environment limit, not a project defect.
 2. **Install the JS deps** for this wrapper:
    ```powershell
    cd D:\Claude\beacon\app
@@ -70,8 +79,10 @@ Wire the keystore into `android/app/build.gradle` (`signingConfigs`) and run
   Tailscale still encrypts the transport.
 - **App id:** `au.com.devicenzi.beacon` (change in `capacitor.config.json` + re-run
   `cap sync` if you fork).
-- **Launcher icon** is the Capacitor default. To brand it, run
-  `npx @capacitor/assets generate --android` after dropping a 1024×1024 PNG in
-  `app/assets/` (optional).
+- **Launcher icon** is the custom Beacon "prompt-pulse" mark (terminal `>_` broadcasting
+  through beacon rings) — adaptive icon vectors live in
+  `android/app/src/main/res/` (`ic_launcher_foreground.xml` + black background). Source SVGs
+  are in the repo-root `assets/`. To regenerate raster densities from a PNG you can run
+  `npx @capacitor/assets generate --android`.
 - `app/android/` is committed so a fresh clone can build without re-running `cap add`.
   `www/`, `node_modules/`, and Gradle build outputs are gitignored.
