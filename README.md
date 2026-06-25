@@ -5,6 +5,8 @@ driven from your phone. Your files and execution stay **local**; your devices re
 daemon over a **Tailscale** private mesh — no inbound ports, no cloud relay, no source
 code leaving your machine.
 
+**Zero npm dependencies** (Node built-ins only) · installable **PWA** *and* native **Android APK** · runs anywhere Node does.
+
 > Beacon is **not** a clone of Claude Code Remote Control. Anthropic's first-party Remote
 > Control already does interactive session steering well. Beacon fills the gaps that leaves:
 > a durable **job control plane**, **API-key / local-model** operation, **cold-start from
@@ -50,16 +52,39 @@ node daemon/server.js
 
 Find this host's Tailscale IP with `tailscale ip -4`.
 
+## Install on your phone
+
+You have two install paths — both bundle the **same** vanilla-JS UI and talk to your daemon
+over its Tailscale address with the token:
+
+1. **PWA (no build):** open the daemon URL in mobile Chrome/Safari and *Add to Home Screen*.
+   Instant, auto-updates when the daemon updates, but subject to browser PWA limits.
+2. **Native APK:** a thin **Capacitor** WebView wrapper in [`app/`](app/) packages the UI as
+   a real installable app (`au.com.devicenzi.beacon`) with its own launcher icon. Preferred
+   over a TWA because Beacon is plain HTTP on a private `100.x` IP — Capacitor bundles the
+   assets locally and permits cleartext to the daemon. Full guide:
+   [app/BUILD-APK.md](app/BUILD-APK.md).
+
+   ```powershell
+   cd app
+   npm install
+   npm run build:debug   # sync UI -> www, then gradlew assembleDebug
+   # -> app/android/app/build/outputs/apk/debug/app-debug.apk
+   ```
+
+   Toolchain (validated): **Android Studio** with its bundled **JDK 21**, Android **SDK
+   Platform 36** + Build-Tools, **Gradle 8.11.1** (wrapper auto-downloads), **AGP 8.9.1**.
+
 ## Architecture (three tiers)
 
 ```
  ┌─────────────┐      Tailscale mesh       ┌────────────────────────────┐
  │  Phone /     │  (WireGuard, no ports)   │  Agent daemon (this repo)   │
  │  Browser     │ ───────────────────────► │  daemon/server.js           │
- │  (PWA)       │   HTTPS-equivalent over   │   • REST + SSE API          │
- │              │   the private tailnet     │   • job manager (child_proc)│
- └─────────────┘                           │   • serves the PWA          │
-                                           └────────────────────────────┘
+ │  or APK      │   HTTPS-equivalent over   │   • REST + SSE API          │
+ │  (same UI)   │   the private tailnet     │   • job manager (child_proc)│
+ │              │                           │   • serves the PWA          │
+ └─────────────┘                           └────────────────────────────┘
                                                   runs on your machine,
                                                   files + execution local
 ```
@@ -81,7 +106,9 @@ The relay tier is intentionally **Tailscale**, not a custom server, for v1. See
 | `daemon/lib/presets.js` | Server-side preset store (CRUD) |
 | `daemon/lib/auth.js` | Constant-time bearer-token check |
 | `daemon/lib/config.js` | Config + env resolution |
-| `daemon/public/` | The PWA (vanilla JS, zero build step) |
+| `daemon/public/` | The PWA (vanilla JS, zero build step) + launcher icons |
+| `app/` | Capacitor Android wrapper (native APK) |
+| `assets/` | Source SVGs for the launcher icon (full + transparent) |
 | `scripts/` | `gen-token.js`, `start-daemon.ps1`, `install-service.ps1`, service notes |
 | `docs/` | Architecture, decisions (ADRs), roadmap, gap analysis, agent protocol |
 
@@ -93,6 +120,10 @@ with nothing to install. Tested on Node v24 / Windows Server 2025.
 ## Security note
 
 The daemon trusts anyone who presents the token **and** can reach the bound IP. Keep it
-bound to the Tailscale interface (default), keep the token secret, and you have a private,
-authenticated channel with no public attack surface. Do **not** bind to `0.0.0.0` on an
-untrusted network.
+bound to the Tailscale interface (default), keep the token secret (`config.json` is
+gitignored), and you have a private, authenticated channel with no public attack surface.
+Do **not** bind to `0.0.0.0` on an untrusted network.
+
+## License
+
+MIT
